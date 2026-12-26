@@ -1,0 +1,56 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'demo/**'
+      - 'sources/**'
+      - '.github/workflows/build-ipa.yml'
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          ls /Applications/Xcode*.app
+          LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using $LATEST"
+          sudo xcode-select -switch "$LATEST"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphone
+
+      - name: Build unsigned IPA
+        run: |
+          set -euo pipefail
+          xcodebuild -project demo/Demo.xcodeproj -target Demo -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -allowProvisioningDownloads \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            build
+
+          APP_PATH=$(find build -name "Demo.app" -type d | head -1)
+          echo "App: $APP_PATH"
+          test -n "$APP_PATH"
+
+          rm -rf Payload Demo.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r Demo.ipa Payload
+          ls -lh Demo.ipa
+          unzip -l Demo.ipa | head -30
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Demo-ipa
+          path: Demo.ipa
+          retention-days: 30
