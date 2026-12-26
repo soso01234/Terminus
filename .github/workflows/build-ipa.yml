@@ -1,0 +1,45 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ipa-build]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show available Xcodes
+        run: ls /Applications | grep -i xcode
+
+      - name: Build Terminus.app
+        working-directory: ${{ github.workspace }}
+        run: |
+          xcodebuild -project Terminus.xcodeproj -target Terminus \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build-terminus \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Build Demo.app
+        working-directory: ${{ github.workspace }}/demo
+        run: |
+          xcodebuild -project Demo.xcodeproj -target Demo \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build-demo \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Package IPAs
+        run: |
+          mkdir -p ipas
+          cd build-terminus && mkdir -p Payload && cp -R Release-iphoneos/Terminus.app Payload/ && zip -qry ../ipas/Terminus-unsigned.ipa Payload
+          cd ../demo/build-demo && mkdir -p Payload && cp -R Release-iphoneos/Demo.app Payload/ && zip -qry ../../ipas/Demo-unsigned.ipa Payload
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminus-ipas
+          path: ipas/*.ipa
